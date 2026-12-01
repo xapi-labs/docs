@@ -74,11 +74,11 @@ Whichever method you use, a service goes through the same steps:
 | State | Meaning | What you can do |
 |---|---|---|
 | `DRAFT` | A newly created draft | Fill in the upstream URL, endpoints and billing |
-| `SANDBOX` | The configuration is valid and can be tested | Try each endpoint with **Test** under **Manage APIs**, then **Submit for review** |
+| `PREVIEW` | The configuration is valid and can be tested | Try each endpoint with **Test** under **Manage APIs**, then **Submit for review** |
 | `IN_REVIEW` | The platform is testing your endpoints automatically | Wait for the result |
 | `PUBLISHED` | Approved and serving traffic | Listed in the marketplace and earning revenue |
 
-An approved revision goes live automatically. If the review fails, the revision returns to `SANDBOX` and the workspace shows **Review failed** at the top; click **View failure reasons**, fix the issues and submit again. When the result is inconclusive, the review goes to a human reviewer.
+An approved revision goes live automatically. If the review fails, the revision returns to `PREVIEW` and the workspace shows **Review failed** at the top; click **View failure reasons**, fix the issues and submit again. When the result is inconclusive, the review goes to a human reviewer.
 
 A published revision can't be edited in place: changes in the workspace create a new working revision (for example `v1 r4`), which replaces the live one only after it passes review. For breaking changes, create a new major version (`v2`); callers of the old version are not affected. If something goes wrong in production, you can roll back to a previously published revision.
 

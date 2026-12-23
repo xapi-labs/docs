@@ -237,9 +237,14 @@ node dist/index.js sandbox run \
 
 HTTP 成功并不等于命令成功；还必须检查 `exitCode=0`。
 
-需要启动 Web 服务等长驻进程时，先确认 Offering 返回
-`capabilities.backgroundExec=true`，再传 `background=true`。这会创建供应商托管的后台会话；
-普通命令不要开启。后台响应只证明会话已接受，仍需轮询应用健康地址确认服务真正就绪。
+需要启动 Web 服务或长任务时传 `background=true`，每家供应商用法相同。响应立即返回
+`background.commandId`，之后用它查看日志和退出码，或停止命令：
+
+- `GET /v1/sandboxes/{id}/commands`：列出后台命令
+- `GET /v1/sandboxes/{id}/commands/{commandId}`：状态、退出码和最近输出
+- `POST /v1/sandboxes/{id}/commands/{commandId}/kill`：停止命令及其子进程
+
+返回 `commandId` 只说明命令已启动，仍需轮询应用健康地址确认服务就绪。
 
 <Tabs>
   <Tab title="Production" language="production">
@@ -285,8 +290,8 @@ HTTP 成功并不等于命令成功；还必须检查 `exitCode=0`。
 
 ### 获取端口访问地址
 
-实例内服务必须使用 `background=true` 启动并监听 `0.0.0.0`，且 Offering 同时声明
-`backgroundExec` 与 `ports`。取得 URL 后仍要带返回的 headers（如有）从外部请求 marker，
+实例内服务用 `background=true` 启动并监听 `0.0.0.0`，且 Offering 声明 `ports`。
+取得 URL 后仍要带返回的 headers（如有）从外部请求 marker，
 不能把“拿到 URL”当成应用就绪。
 
 <Tabs>

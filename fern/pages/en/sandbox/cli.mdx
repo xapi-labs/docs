@@ -229,23 +229,22 @@ an existing local path.
 
 ## Web previews and ports
 
-First confirm in the Offering that both `backgroundExec` and `ports` are supported. Once the service in the instance listens on `0.0.0.0`,
-you can get a temporary public address:
+Background commands work the same on every provider; `nohup` isn't needed. Once the service listens on `0.0.0.0`, you can get a temporary public address:
 
 ```bash
-npx xapi-to sandbox create \
-  --provider daytona \
-  --capabilities exec,backgroundExec,ports \
-  --wait
+npx xapi-to sandbox create --capabilities exec,ports --wait
 
-npx xapi-to sandbox exec <id> --provider daytona --background --command \
-  'python3 -m http.server 25319 --bind 0.0.0.0'
+npx xapi-to sandbox exec <id> --background --command \
+  'python3 -m http.server 8080 --bind 0.0.0.0'
+npx xapi-to sandbox port <id> 8080
 
-npx xapi-to sandbox port <id> 25319 --provider daytona
+npx xapi-to sandbox ps <id>
+npx xapi-to sandbox logs <id> <command-id> --wait
+npx xapi-to sandbox kill <id> <command-id>
 ```
 
-Don't emulate the standard background capability with `nohup ... &`: some providers reap child processes when the foreground exec session ends.
-A background command returning a session/command ID only means it was accepted. After you get the URL, still send the
+`logs --wait` waits for the command to end and exits with its exit code.
+A background command returning a command ID only means it started. After you get the URL, still send the
 `headers` from the port response (if any), request it from outside and verify the expected marker. A returned URL doesn't mean DNS, TLS and the app are
 ready; use bounded retries, and terminate the instance even if they fail. The temporary URL stops working after termination.
 

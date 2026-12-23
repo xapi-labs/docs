@@ -463,8 +463,9 @@ paths:
       summary: 执行 Shell 命令
       description: |
         需要实例为 RUNNING，且 offering 声明 exec 能力。前台命令的非零 exitCode 是远端命令失败，
-        不等同于 HTTP 失败。需要启动 Web 服务等长驻进程时可传 background=true，但必须先确认
-        offering.capabilities.backgroundExec=true；此时响应表示后台会话已接受，不代表进程已经监听端口。
+        不等同于 HTTP 失败。需要启动 Web 服务或长任务时传 background=true，每家供应商用法相同：
+        响应立即返回 background.commandId，用下面的后台命令接口查看日志、等待结束或停止。
+        返回 commandId 表示命令已启动，不代表进程已经监听端口。
       tags: [Execution]
       x-fern-examples:
         - name: 验证 Shell 输出
@@ -490,8 +491,7 @@ paths:
               stderr: ''
               truncated: false
               background:
-                sessionId: xapi-aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee
-                commandId: aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee
+                commandId: cmd_4f1c2a9b7e30
       parameters:
         - $ref: '#/components/parameters/SandboxId'
       requestBody:
@@ -510,6 +510,69 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/CommandResult' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    get:
+      operationId: listBackgroundCommands
+      summary: 列出后台命令
+      description: 按启动时间倒序返回最近的后台命令及其状态，不含输出。需要实例为 RUNNING。
+      tags: [Execution]
+      parameters:
+        - $ref: '#/components/parameters/SandboxId'
+      responses:
+        '200':
+          description: 后台命令
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [commands]
+                properties:
+                  commands:
+                    type: array
+                    items: { $ref: '#/components/schemas/BackgroundCommand' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /v1/sandboxes/{id}/commands/{commandId}:
+    get:
+      operationId: getBackgroundCommand
+      summary: 查看后台命令
+      description: 返回后台命令的状态、退出码，以及 stdout 和 stderr 各自最后 64 KB。轮询到 status 不是 RUNNING 即结束。
+      tags: [Execution]
+      parameters:
+        - $ref: '#/components/parameters/SandboxId'
+        - name: commandId
+          in: path
+          required: true
+          description: 创建后台命令时返回的 commandId。
+          schema: { type: string, pattern: '^cmd_[0-9a-f]{12}$' }
+      responses:
+        '200':
+          description: 后台命令
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackgroundCommand' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /v1/sandboxes/{id}/commands/{commandId}/kill:
+    post:
+      operationId: killBackgroundCommand
+      summary: 停止后台命令
+      description: 停止命令及其子进程，返回最终状态和输出。已经结束的命令保持原状态。
+      tags: [Execution]
+      parameters:
+        - $ref: '#/components/parameters/SandboxId'
+        - name: commandId
+          in: path
+          required: true
+          description: 创建后台命令时返回的 commandId。
+          schema: { type: string, pattern: '^cmd_[0-9a-f]{12}$' }
+      responses:
+        '200':
+          description: 后台命令
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackgroundCommand' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
   /v1/sandboxes/{id}/files:
@@ -934,8 +997,9 @@ components:
         capabilities:
           type: array
           description: |
-            必须具备的能力名称。常用值：exec=执行命令、backgroundExec=后台长驻命令、
-            files=文件读写、ports=端口访问、snapshot=快照；扩展能力以实时 offering 声明为准。
+            必须具备的能力名称。常用值：exec=执行命令（含后台命令）、files=文件读写、ports=端口访问、
+            snapshot=快照、gpu=带 GPU、network.unrestricted=出网不受限、tool:node 等=预装了该程序、
+            suspension.PRESERVES_PROCESSES=挂起后进程还在；扩展能力以实时 offering 声明为准。
           maxItems: 50
           uniqueItems: true
           items: { type: string, maxLength: 160 }
@@ -1143,12 +1207,30 @@ components:
       type: object
       description: offering 对标准 Sandbox 能力和供应商扩展的声明；调用能力接口前应检查对应布尔值。
       properties:
+        tools:
+          type: array
+          items: { type: string }
+          description: 默认镜像预装的程序，例如 python3、node、git。
+        network:
+          type: object
+          description: 实测的出网范围。
+          properties:
+            egress:
+              type: string
+              enum: [UNKNOWN, RESTRICTED, UNRESTRICTED]
+              description: UNRESTRICTED=HTTP、HTTPS 和任意 TCP 端口都能访问。
+            verified:
+              type: boolean
+              description: 是否实测过。
+            description:
+              type: string
+              description: 限制说明。
         exec:
           type: boolean
           description: 是否支持执行 Shell 命令。
         backgroundExec:
           type: boolean
-          description: 是否支持 background=true，在 HTTP 响应后继续保留供应商托管的后台命令会话；启动 Web 服务前应检查此字段。
+          description: 后台命令由 xAPI 统一实现，支持 exec 的机器都支持，此字段与 exec 相同。
         files:
           type: boolean
           description: 是否支持文件读取、写入和目录枚举。
@@ -1789,9 +1871,8 @@ components:
           type: boolean
           default: false
           description: |
-            true=在供应商托管的异步会话中启动命令并立即返回，适合监听端口的 Web 服务；
-            仅当 offering.capabilities.backgroundExec=true 时可用。不要用 shell 的 nohup/& 替代：
-            部分供应商会在前台 exec 请求结束时回收该命令会话及其子进程。
+            true=启动命令并立即返回 commandId，命令继续运行，适合 Web 服务和长任务，每家供应商都可用。
+            此时 timeoutSeconds 是命令自身的最长寿命，省略则不限时。不需要在命令里写 nohup 或 &。
     CommandResult:
       type: object
       description: 远端进程结果。HTTP 201 表示调用成功返回，业务成功仍需检查 exitCode。
@@ -1799,7 +1880,7 @@ components:
       properties:
         exitCode:
           type: integer
-          description: 前台命令的远端进程退出码。background=true 时 0 仅表示后台会话已接受，不能证明进程已就绪或最终成功。
+          description: 前台命令的远端进程退出码。background=true 时 0 仅表示命令已启动，最终退出码用后台命令接口查询。
         stdout:
           type: string
           description: 命令标准输出。可能为空，也可能因输出上限被截断。
@@ -1811,20 +1892,43 @@ components:
           description: stdout 或 stderr 是否超过响应上限而被截断；为 true 时完整制品应写入文件再下载。
         background:
           type: object
-          description: 仅 background=true 时返回的供应商托管会话标识；用于审计和问题定位，不是公开访问凭证。
-          required: [sessionId, commandId]
+          description: 仅 background=true 时返回。
+          required: [commandId]
           properties:
-            sessionId:
-              type: string
-              description: xAPI 在供应商内创建并保留到 Sandbox 销毁的命令会话 ID。
             commandId:
               type: string
-              description: 供应商返回的异步命令 ID。
+              description: 后台命令 ID，用于查询日志和停止。
       example:
         exitCode: 0
         stdout: "XAPI_SANDBOX_OK=42\n"
         stderr: ''
         truncated: false
+    BackgroundCommand:
+      type: object
+      required: [commandId, status, exitCode, startedAt]
+      properties:
+        commandId: { type: string, pattern: '^cmd_[0-9a-f]{12}$' }
+        status:
+          type: string
+          enum: [RUNNING, EXITED, KILLED, LOST]
+          description: RUNNING=运行中；EXITED=自行结束；KILLED=被停止；LOST=机器重启过，进程已不在。
+        exitCode:
+          type: integer
+          nullable: true
+          description: 退出码；未结束或 LOST 时为 null。到达 timeoutSeconds 时为 124。
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 启动时间；未知时为 null。
+        command:
+          type: string
+          description: 原始命令，仅列表返回。
+        stdout: { type: string }
+        stderr: { type: string }
+        truncated:
+          type: boolean
+          description: 输出是否只保留了最后一部分。
     FileWriteRequest:
       type: object
       description: 向 Sandbox 工作区写入文本或二进制内容。

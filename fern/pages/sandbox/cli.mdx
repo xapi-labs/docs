@@ -229,23 +229,22 @@ CLI 会以 base64 传输本地二进制文件；`--output` 使用“只创建新
 
 ## Web 预览与端口
 
-先从 Offering 确认同时支持 `backgroundExec` 与 `ports`。实例内服务监听 `0.0.0.0`
-后，可取得临时公网地址：
+后台命令在每家供应商用法相同，不需要 `nohup`。服务监听 `0.0.0.0` 后，可取得临时公网地址：
 
 ```bash
-npx xapi-to sandbox create \
-  --provider daytona \
-  --capabilities exec,backgroundExec,ports \
-  --wait
+npx xapi-to sandbox create --capabilities exec,ports --wait
 
-npx xapi-to sandbox exec <id> --provider daytona --background --command \
-  'python3 -m http.server 25319 --bind 0.0.0.0'
+npx xapi-to sandbox exec <id> --background --command \
+  'python3 -m http.server 8080 --bind 0.0.0.0'
+npx xapi-to sandbox port <id> 8080
 
-npx xapi-to sandbox port <id> 25319 --provider daytona
+npx xapi-to sandbox ps <id>
+npx xapi-to sandbox logs <id> <command-id> --wait
+npx xapi-to sandbox kill <id> <command-id>
 ```
 
-不要用 `nohup ... &` 模拟标准后台能力：部分供应商会在前台 exec 会话结束时回收子进程。
-后台命令返回 session/command ID 只表示已接受；取得 URL 后仍应带上端口响应中的
+`logs --wait` 等命令结束，并以命令的退出码退出。
+后台命令返回 command ID 只表示已启动；取得 URL 后仍应带上端口响应中的
 `headers`（如有），从外部请求并验证预期 marker。返回 URL 不等于 DNS、TLS 和应用已经
 就绪；使用有上限的重试，失败后仍要销毁实例。销毁后临时 URL 会失效。
 

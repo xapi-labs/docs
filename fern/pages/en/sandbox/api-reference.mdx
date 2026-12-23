@@ -237,9 +237,14 @@ Put it in `finally`; after submitting, keep waiting for `TERMINATED` or the prov
 
 A successful HTTP response does not mean the command succeeded; you must also check `exitCode=0`.
 
-To start a long-running process such as a web server, first confirm that the Offering returns
-`capabilities.backgroundExec=true`, then pass `background=true`. This creates a provider-managed background session;
-don't enable it for ordinary commands. A background response only proves the session was accepted; you still need to poll the app's health URL to confirm the service is actually ready.
+To start a web server or a long job, pass `background=true`. It works the same on every provider. The response returns
+`background.commandId` at once; use it to read logs and the exit code, or to stop the command:
+
+- `GET /v1/sandboxes/{id}/commands`: list background commands
+- `GET /v1/sandboxes/{id}/commands/{commandId}`: status, exit code and recent output
+- `POST /v1/sandboxes/{id}/commands/{commandId}/kill`: stop the command and its child processes
+
+A `commandId` only means the command started; poll the app's health URL to confirm the service is ready.
 
 <Tabs>
   <Tab title="Production" language="production">
@@ -285,8 +290,8 @@ don't enable it for ordinary commands. A background response only proves the ses
 
 ### Get a port URL
 
-The service inside the instance must be started with `background=true` and listen on `0.0.0.0`, and the Offering must declare both
-`backgroundExec` and `ports`. After you get the URL, you still need to request the marker from outside, with the returned headers (if any);
+Start the service inside the instance with `background=true`, listening on `0.0.0.0`, on an Offering that declares `ports`.
+After you get the URL, you still need to request the marker from outside, with the returned headers (if any);
 getting a URL does not mean the app is ready.
 
 <Tabs>

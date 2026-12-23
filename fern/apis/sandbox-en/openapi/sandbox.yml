@@ -463,8 +463,9 @@ paths:
       summary: Run a shell command
       description: |
         Requires the instance to be RUNNING and the offering to declare the exec capability. A non-zero exitCode from a foreground command means the remote command failed,
-        not that the HTTP request failed. To start a long-running process such as a web server, pass background=true, but first confirm
-        offering.capabilities.backgroundExec=true. In that case the response means the background session was accepted, not that the process is already listening on the port.
+        not that the HTTP request failed. To start a web server or a long job, pass background=true; it works the same on every provider.
+        The response returns background.commandId at once. Use the background command endpoints below to read logs, wait, or stop it.
+        A commandId means the command started, not that it is already listening on a port.
       tags: [Execution]
       x-fern-examples:
         - name: Verify shell output
@@ -490,8 +491,7 @@ paths:
               stderr: ''
               truncated: false
               background:
-                sessionId: xapi-aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee
-                commandId: aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee
+                commandId: cmd_4f1c2a9b7e30
       parameters:
         - $ref: '#/components/parameters/SandboxId'
       requestBody:
@@ -510,6 +510,69 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/CommandResult' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    get:
+      operationId: listBackgroundCommands
+      summary: List background commands
+      description: Returns recent background commands with their status, newest first, without output. The instance must be RUNNING.
+      tags: [Execution]
+      parameters:
+        - $ref: '#/components/parameters/SandboxId'
+      responses:
+        '200':
+          description: Background command
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [commands]
+                properties:
+                  commands:
+                    type: array
+                    items: { $ref: '#/components/schemas/BackgroundCommand' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /v1/sandboxes/{id}/commands/{commandId}:
+    get:
+      operationId: getBackgroundCommand
+      summary: Get a background command
+      description: Returns the status, exit code and the last 64 KB each of stdout and stderr. Poll until status is no longer RUNNING.
+      tags: [Execution]
+      parameters:
+        - $ref: '#/components/parameters/SandboxId'
+        - name: commandId
+          in: path
+          required: true
+          description: The commandId returned when the background command was started.
+          schema: { type: string, pattern: '^cmd_[0-9a-f]{12}$' }
+      responses:
+        '200':
+          description: Background command
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackgroundCommand' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /v1/sandboxes/{id}/commands/{commandId}/kill:
+    post:
+      operationId: killBackgroundCommand
+      summary: Stop a background command
+      description: Stops the command and its child processes, then returns the final status and output. A command that already ended is left unchanged.
+      tags: [Execution]
+      parameters:
+        - $ref: '#/components/parameters/SandboxId'
+        - name: commandId
+          in: path
+          required: true
+          description: The commandId returned when the background command was started.
+          schema: { type: string, pattern: '^cmd_[0-9a-f]{12}$' }
+      responses:
+        '200':
+          description: Background command
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackgroundCommand' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
   /v1/sandboxes/{id}/files:
@@ -934,8 +997,9 @@ components:
         capabilities:
           type: array
           description: |
-            Capability names that must be present. Common values: exec=run commands, backgroundExec=long-running background commands,
-            files=file read/write, ports=port access, snapshot=snapshots; for extension capabilities, the live offering declaration is authoritative.
+            Capability names that must be present. Common values: exec=run commands, including background commands, files=file read/write,
+            ports=port access, snapshot=snapshots, gpu=has a GPU, network.unrestricted=no outbound limits, tool:node and similar=program
+            preinstalled, suspension.PRESERVES_PROCESSES=processes survive suspend; for extensions, the live offering declaration is authoritative.
           maxItems: 50
           uniqueItems: true
           items: { type: string, maxLength: 160 }
@@ -1143,12 +1207,30 @@ components:
       type: object
       description: The offering's declaration of standard Sandbox capabilities and provider extensions; check the matching boolean before calling a capability endpoint.
       properties:
+        tools:
+          type: array
+          items: { type: string }
+          description: Programs preinstalled in the default image, such as python3, node and git.
+        network:
+          type: object
+          description: Measured outbound network access.
+          properties:
+            egress:
+              type: string
+              enum: [UNKNOWN, RESTRICTED, UNRESTRICTED]
+              description: UNRESTRICTED=HTTP, HTTPS and any TCP port are reachable.
+            verified:
+              type: boolean
+              description: Whether this was measured.
+            description:
+              type: string
+              description: Explanation of the limits.
         exec:
           type: boolean
           description: Whether running shell commands is supported.
         backgroundExec:
           type: boolean
-          description: Whether background=true is supported, keeping a provider-managed background command session alive after the HTTP response; check this before starting a web server.
+          description: xAPI provides background commands on every machine that supports exec, so this always equals exec.
         files:
           type: boolean
           description: Whether file read, write and directory listing are supported.
@@ -1789,9 +1871,8 @@ components:
           type: boolean
           default: false
           description: |
-            true=start the command in a provider-managed async session and return immediately; suited to web servers that listen on a port.
-            Available only when offering.capabilities.backgroundExec=true. Don't use shell nohup/& instead:
-            some providers reclaim the command session and its child processes when the foreground exec request ends.
+            true=start the command, return its commandId at once and keep it running. Suited to web servers and long jobs, on every provider.
+            timeoutSeconds then limits the lifetime of the command itself; omit it for no limit. nohup and & aren't needed.
     CommandResult:
       type: object
       description: Result of the remote process. HTTP 201 means the call returned successfully; check exitCode to see whether the command itself succeeded.
@@ -1799,7 +1880,7 @@ components:
       properties:
         exitCode:
           type: integer
-          description: Remote process exit code of a foreground command. With background=true, 0 only means the background session was accepted; it doesn't prove the process is ready or will succeed.
+          description: Remote process exit code of a foreground command. With background=true, 0 only means the command started; read its final exit code from the background command endpoint.
         stdout:
           type: string
           description: Standard output of the command. It may be empty or truncated by the output limit.
@@ -1811,20 +1892,43 @@ components:
           description: Whether stdout or stderr was truncated for exceeding the response limit; when true, write the full artifact to a file and download it.
         background:
           type: object
-          description: Provider-managed session identifiers, returned only when background=true; for auditing and troubleshooting, not a public access credential.
-          required: [sessionId, commandId]
+          description: Returned only when background=true.
+          required: [commandId]
           properties:
-            sessionId:
-              type: string
-              description: ID of the command session xAPI creates at the provider and keeps until the Sandbox is terminated.
             commandId:
               type: string
-              description: Async command ID returned by the provider.
+              description: Background command ID, used to read logs and to stop the command.
       example:
         exitCode: 0
         stdout: "XAPI_SANDBOX_OK=42\n"
         stderr: ''
         truncated: false
+    BackgroundCommand:
+      type: object
+      required: [commandId, status, exitCode, startedAt]
+      properties:
+        commandId: { type: string, pattern: '^cmd_[0-9a-f]{12}$' }
+        status:
+          type: string
+          enum: [RUNNING, EXITED, KILLED, LOST]
+          description: RUNNING=still running; EXITED=ended by itself; KILLED=stopped; LOST=the machine restarted and the process is gone.
+        exitCode:
+          type: integer
+          nullable: true
+          description: Exit code; null while running or when LOST. 124 when timeoutSeconds was reached.
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Start time; null when unknown.
+        command:
+          type: string
+          description: Original command, returned only in the list.
+        stdout: { type: string }
+        stderr: { type: string }
+        truncated:
+          type: boolean
+          description: Whether only the last part of the output was kept.
     FileWriteRequest:
       type: object
       description: Writes text or binary content to the Sandbox workspace.

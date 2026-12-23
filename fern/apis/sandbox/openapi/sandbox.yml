@@ -62,6 +62,28 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Offering'
+  /v1/offerings/{offeringId}:
+    get:
+      operationId: getOffering
+      summary: 查看单个规格
+      description: 返回一个规格的完整说明，含每个供应商扩展的用途、参数格式和价格。
+      tags: [Discovery]
+      security: []
+      parameters:
+        - name: offeringId
+          in: path
+          required: true
+          description: 来自 GET /v1/offerings
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: 规格详情
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Offering'
+                  - $ref: '#/components/schemas/ExtensionList'
   /v1/environments:
     get:
       operationId: listEnvironments
@@ -612,6 +634,27 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PortResult' }
+  /v1/sandboxes/{id}/extensions:
+    get:
+      operationId: listExtensions
+      summary: 列出供应商扩展
+      description: 列出这个 Sandbox 可用的供应商扩展，含用途、参数格式和价格。
+      tags: [Execution]
+      parameters:
+        - $ref: '#/components/parameters/SandboxId'
+      responses:
+        '200':
+          description: 扩展清单
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExtensionList' }
+              example:
+                extensions:
+                  - id: runpod.connection_info
+                    description: Get the public IP and port mappings.
+                    inputSchema: { type: object, properties: {} }
+                    changesState: false
+                    priceUsd: '0'
   /v1/sandboxes/{id}/extensions/{extensionId}:
     post:
       operationId: invokeExtension
@@ -1741,7 +1784,7 @@ components:
           minimum: 1
           maximum: 3600
           default: 60
-          description: 远端命令最长执行秒数；超时会停止等待并记录失败，不会自动销毁整个 Sandbox。
+          description: 远端命令最长执行秒数。超时返回退出码 124 和说明，不会销毁 Sandbox。RunPod 单条命令最多 25 秒。
         background:
           type: boolean
           default: false
@@ -1882,6 +1925,21 @@ components:
         url: https://preview.example.invalid
         token: REDACTED
         headers: {}
+    ExtensionList:
+      type: object
+      required: [extensions]
+      properties:
+        extensions:
+          type: array
+          items:
+            type: object
+            required: [id, inputSchema, changesState, priceUsd]
+            properties:
+              id: { type: string }
+              description: { type: string, nullable: true }
+              inputSchema: { type: object, additionalProperties: true }
+              changesState: { type: boolean }
+              priceUsd: { type: string }
     ExtensionRequest:
       type: object
       description: 调用 offering 明确声明的供应商扩展。

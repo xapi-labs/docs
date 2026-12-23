@@ -13,7 +13,7 @@ AI / Application
       ▼
 xAPI Sandbox Gateway
       │  quote · lifecycle · audit · billing
-      ├── Daytona / E2B / Runloop / Modal / Vercel
+      ├── Daytona / E2B / Modal / Vercel
       ├── Cloudflare Sandbox
       └── RunPod GPU
 ```
@@ -109,6 +109,9 @@ PROVISIONING ──► RUNNING ──► SUSPENDED ──► RUNNING
 ## 选择供应商还是自动选型
 
 默认使用自动选型，让 Gateway 在当前健康、符合能力且不超过预算的 Offering 中选择。
+首选供应商开不出机器时，Gateway 会确认没有留下机器，再把同一个实例换到下一家。实例 ID 不变，
+价格可能变化，但不超过你设置的价格上限；没有设置时不超过首选价格的 2 倍。最终供应商和价格以实例详情为准。
+
 只有下列情况才建议固定供应商：
 
 - 必须验证某个供应商适配器；

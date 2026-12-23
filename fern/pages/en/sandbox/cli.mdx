@@ -141,7 +141,7 @@ Common selection flags:
 
 | Flag | Meaning |
 | --- | --- |
-| `--provider auto\|daytona\|cf-edge\|e2b\|runpod\|runloop\|modal\|vc-sandbox` | Automatic selection or a pinned provider |
+| `--provider auto\|daytona\|cf-edge\|e2b\|runpod\|modal\|vc-sandbox` | Automatic selection or a pinned provider |
 | `--capabilities exec,files,ports` | Required standard capabilities |
 | `--cpu / --memory / --volume` | Minimum CPU, memory in GiB, volume in GiB |
 | `--gpu-count / --gpu-model` | GPU count and model |
@@ -282,7 +282,14 @@ npx xapi-to sandbox extension <id> runpod.connection_info --input '{}'
 npx xapi-to sandbox terminate <id> --provider runpod
 ```
 
-Extension IDs must come from the Offering's `capabilities.extensionIds`; don't guess undeclared extensions.
+Each provider has its own native features. List them before calling one; the list includes a description, input schema and price:
+
+```bash
+npx xapi-to sandbox offerings <offering-id>
+npx xapi-to sandbox extension <id>
+```
+
+A call that misses a required field is rejected, and the error includes the schema.
 
 ## History, logs and billing
 

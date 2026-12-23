@@ -1,6 +1,6 @@
 ---
 title: All REST APIs and testing
-subtitle: All 17 Sandbox endpoints on one page. Production is the default, and you can switch to the Test Gateway.
+subtitle: All 19 Sandbox endpoints on one page. Production is the default, and you can switch to the Test Gateway.
 ---
 
 <Warning>
@@ -10,13 +10,13 @@ subtitle: All 17 Sandbox endpoints on one page. Production is the default, and y
 
 <CardGroup cols={2}>
   <Card title="Discovery and quotes" icon="fa-solid fa-magnifying-glass-dollar" href="#discovery-and-quotes">
-    3 endpoints: offerings, environments and quotes.
+    4 endpoints: offerings, offering details, environments and quotes.
   </Card>
   <Card title="Instance lifecycle" icon="fa-solid fa-arrows-rotate" href="#instance-lifecycle">
     6 endpoints: list, create, details, suspend, resume and terminate.
   </Card>
   <Card title="Execution and artifacts" icon="fa-solid fa-terminal" href="#execution-and-artifacts">
-    6 endpoints: shell, files, directories, ports and extensions.
+    7 endpoints: shell, files, directories, ports and extensions.
   </Card>
   <Card title="Audit and history" icon="fa-solid fa-clock-rotate-left" href="#audit-and-history">
     2 endpoints: instance history and the four audit streams.
@@ -103,6 +103,19 @@ No side effects, no authentication. Use it to see the current resources, capabil
   </Tab>
   <Tab title="Test" language="test">
     <RunnableEndpoint endpoint="GET /v1/offerings" defaultEnvironment="Test" />
+  </Tab>
+</Tabs>
+
+### Get one offering
+
+Returns one offering in full, with the description, input schema and price of every provider extension.
+
+<Tabs>
+  <Tab title="Production" language="production">
+    <RunnableEndpoint endpoint="GET /v1/offerings/{offeringId}" defaultEnvironment="Production" collapsed />
+  </Tab>
+  <Tab title="Test" language="test">
+    <RunnableEndpoint endpoint="GET /v1/offerings/{offeringId}" defaultEnvironment="Test" collapsed />
   </Tab>
 </Tabs>
 
@@ -285,9 +298,22 @@ getting a URL does not mean the app is ready.
   </Tab>
 </Tabs>
 
+### List provider extensions
+
+Lists the extensions available on this Sandbox, with description, input schema and price.
+
+<Tabs>
+  <Tab title="Production" language="production">
+    <RunnableEndpoint endpoint="GET /v1/sandboxes/{id}/extensions" defaultEnvironment="Production" collapsed />
+  </Tab>
+  <Tab title="Test" language="test">
+    <RunnableEndpoint endpoint="GET /v1/sandboxes/{id}/extensions" defaultEnvironment="Test" collapsed />
+  </Tab>
+</Tabs>
+
 ### Call a provider extension
 
-Call only extensions the offering explicitly declares, such as `runpod.connection_info`.
+Native features differ by provider. List them with `GET /v1/sandboxes/{id}/extensions`, which returns a description, input schema and price for each, then call one, such as `runpod.connection_info`. Before creating a Sandbox, use `GET /v1/offerings/{offeringId}`.
 
 <Tabs>
   <Tab title="Production" language="production">

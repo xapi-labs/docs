@@ -998,7 +998,8 @@ components:
           type: array
           description: |
             Capability names that must be present. Common values: exec=run commands, including background commands, files=file read/write,
-            ports=port access, snapshot=snapshots, gpu=has a GPU, network.unrestricted=no outbound limits, tool:node and similar=program
+            ports=port access, ports.public=browser-openable port URL without custom auth headers, snapshot=snapshots, gpu=has a GPU,
+            network.unrestricted=no outbound limits, tool:node and similar=program
             preinstalled, suspension.PRESERVES_PROCESSES=processes survive suspend; for extensions, the live offering declaration is authoritative.
           maxItems: 50
           uniqueItems: true

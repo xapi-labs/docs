@@ -998,7 +998,8 @@ components:
           type: array
           description: |
             必须具备的能力名称。常用值：exec=执行命令（含后台命令）、files=文件读写、ports=端口访问、
-            snapshot=快照、gpu=带 GPU、network.unrestricted=出网不受限、tool:node 等=预装了该程序、
+            ports.public=浏览器免请求头直开公网端口、snapshot=快照、gpu=带 GPU、network.unrestricted=出网不受限、
+            tool:node 等=预装了该程序、
             suspension.PRESERVES_PROCESSES=挂起后进程还在；扩展能力以实时 offering 声明为准。
           maxItems: 50
           uniqueItems: true

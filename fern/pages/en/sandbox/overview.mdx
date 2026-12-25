@@ -120,9 +120,7 @@ Pin a provider only when:
 - you need a reproducible acceptance environment.
 
 <Warning>
-  "Supports Sandbox" doesn't mean every provider supports the same set of capabilities. A GPU Offering may only provide a managed
-  connection extension without standard `exec/files`, and the current Cloudflare Offering may not support explicit
-  `suspend/resume`. Always go by the live Offering declaration.
+  "Supports Sandbox" doesn't mean every provider supports the same set of capabilities. For example, RunPod caps foreground `exec` at 25 seconds and ships CUDA/`nvcc` without `node`/`torch`; Daytona restricts egress to HTTPS and requires an auth header on preview URLs; Cloudflare and Modal don't support explicit `suspend/resume`. Always go by the live Offering declaration.
 </Warning>
 
 ## Security model

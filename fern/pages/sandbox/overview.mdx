@@ -120,9 +120,9 @@ PROVISIONING ──► RUNNING ──► SUSPENDED ──► RUNNING
 - 需要可复现的验收环境。
 
 <Warning>
-  “支持 Sandbox”不等于所有供应商都支持同一组能力。GPU Offering 可能只提供管理型
-  连接扩展而没有标准 `exec/files`；Cloudflare 当前 Offering 也可能不支持显式
-  `suspend/resume`。始终以实时 Offering 声明为准。
+  “支持 Sandbox”不等于所有供应商都支持同一组能力。例如 RunPod 前台命令上限为 25 秒、默认不含
+  `node`/`torch`（预装 CUDA/`nvcc`）；Daytona 仅支持 HTTPS 出网且预览端口需带认证请求头；
+  Cloudflare 与 Modal 不支持显式 `suspend/resume`。始终以实时 Offering 声明为准。
 </Warning>
 
 ## 安全模型

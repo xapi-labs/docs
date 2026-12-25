@@ -71,16 +71,13 @@ For endpoints that require authentication, enter the `XAPI-Key` for the selected
   `https://sandbox.test.xapi.to` only when you are explicitly running test acceptance. Both environments request real provider resources and incur real charges.
 </Tip>
 
-### One-command acceptance with the new local CLI
+### One-command CLI acceptance
 
-If you just want the fastest check of the real path, run the new, not-yet-released CLI from local source. It runs
+If you want the fastest check of the real path, run `xapi-to sandbox run`. It executes
 `quote → create → wait → exec → terminate → cost` automatically:
 
 ```bash
-cd /Users/daxiongya/Desktop/Projects/web3/x402/bsc/xapi-workspace/xapi-cli
-npm run build
-
-node dist/index.js sandbox run \
+npx xapi-to sandbox run \
   --host sandbox.xapi.to \
   --capabilities exec,files \
   --max-hourly-usd 0.20 \
@@ -88,8 +85,8 @@ node dist/index.js sandbox run \
   --format pretty
 ```
 
-On a pass, check for: `readyState=RUNNING`, `result.exitCode=0`, the marker in `stdout`,
-`cleanup.state=TERMINATED` and `finalState=TERMINATED`, and record the `totalCost` returned by the server.
+On a pass, check for: `result.exitCode=0`, the marker in `stdout`,
+`cleanup.state=TERMINATED`, `finalState=TERMINATED`, and the `totalCost` returned by the server (pass `--verbose` to include `readyState` and the full offering details).
 
 ## Discovery and quotes
 

@@ -756,6 +756,25 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ExtensionResult' }
+  /v1/sandboxes/{id}/snapshot:
+    post:
+      operationId: snapshotSandbox
+      summary: 创建快照
+      description: 为支持快照能力的运行中或已暂停实例创建快照；销毁实例时支持自动清理归属快照的供应商会随机器一并回收。
+      tags: [Lifecycle]
+      parameters:
+        - $ref: '#/components/parameters/SandboxId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ActionRequest' }
+      responses:
+        '201':
+          description: 快照操作结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Operation' }
   /v1/sandbox-history:
     get:
       operationId: listSandboxHistory
@@ -785,7 +804,7 @@ paths:
             default: ALL
         - name: search
           in: query
-          description: 按实例 ID、幂等键、offering 名称或供应商名称进行文本检索。
+          description: 按实例 ID、offering 名称或供应商名称进行文本检索。
           schema: { type: string, maxLength: 160 }
         - name: provider
           in: query
@@ -805,8 +824,8 @@ paths:
           schema: { type: integer, minimum: 1, default: 1 }
         - name: pageSize
           in: query
-          description: 每页记录数，范围 1–100。
-          schema: { type: integer, minimum: 1, maximum: 100, default: 100 }
+          description: 每页记录数，范围 1–100，默认 20。
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
       responses:
         '200':
           description: 历史分页结果
@@ -839,13 +858,14 @@ paths:
         - $ref: '#/components/parameters/SandboxId'
         - name: kind
           in: query
-          required: true
+          required: false
           description: |
-            审计流类型：operations=用户/系统操作；events=供应商状态事件；
+            审计流类型（默认 operations）：operations=用户/系统操作；events=供应商状态事件；
             usageSegments=按状态切分的用量；billingPeriods=费用预留与最终结算。
           schema:
             type: string
             enum: [operations, events, usageSegments, billingPeriods]
+            default: operations
           example: operations
         - name: page
           in: query
@@ -853,8 +873,8 @@ paths:
           schema: { type: integer, minimum: 1, default: 1 }
         - name: pageSize
           in: query
-          description: 每页审计记录数，范围 1–100。
-          schema: { type: integer, minimum: 1, maximum: 100, default: 100 }
+          description: 每页审计记录数，范围 1–100，默认 50。
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
       responses:
         '200':
           description: 审计分页结果
@@ -1065,6 +1085,14 @@ components:
               type: boolean
               default: false
               description: 访问已暂停实例时是否自动恢复；offering 不支持该能力时创建会失败。
+            maxLifetimeSeconds:
+              type: integer
+              minimum: 60
+              description: 服务端最长存活秒数；到期由监控自动终止（即使客户端断网或崩溃）。
+            maxTotalUsd:
+              type: string
+              pattern: '^\d{1,6}(?:\.\d{1,8})?$'
+              description: 服务端累计消费硬上限（USD 十进制字符串）；接近上限时自动终止。
         metadata:
           type: object
           additionalProperties: true
@@ -1241,6 +1269,9 @@ components:
         ports:
           type: boolean
           description: 是否支持把实例内监听端口映射为外部访问地址。
+        publicPorts:
+          type: boolean
+          description: 为 true 表示暴露出的预览 URL 可直接用浏览器免自定义请求头打开；false 表示需附带认证请求头。
         snapshot:
           type: boolean
           description: 是否支持快照相关能力；具体调用方式可能由扩展提供。
@@ -1767,6 +1798,19 @@ components:
             resumeOnAccess:
               type: boolean
               description: 访问暂停实例时是否尝试自动恢复；必须由 offering 支持。
+            maxTotalUsd:
+              type: string
+              nullable: true
+              description: 服务端累计消费硬上限（USD），未设时为 null。
+            expiresAt:
+              type: string
+              format: date-time
+              nullable: true
+              description: 按 maxLifetimeSeconds 推导的自动终止时间，未设时为 null。
+        terminationReason:
+          type: string
+          nullable: true
+          description: 终止原因（如 USER_REQUESTED、MAX_LIFETIME、MAX_TOTAL_USD、INSUFFICIENT_BALANCE）。
         autoResume:
           type: boolean
           deprecated: true
@@ -1925,6 +1969,8 @@ components:
         command:
           type: string
           description: 原始命令，仅列表返回。
+        stdoutBytes: { type: integer }
+        stderrBytes: { type: integer }
         stdout: { type: string }
         stderr: { type: string }
         truncated:

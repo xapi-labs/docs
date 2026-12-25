@@ -71,16 +71,13 @@ subtitle: 19 个 Sandbox 接口集中在一个页面，默认使用 Production�
   才切换到 `https://sandbox.test.xapi.to`。两个环境都会申请真实供应商资源并产生实际费用。
 </Tip>
 
-### 本地新版 CLI 一键验收
+### CLI 一键验收
 
-如果只想最快确认真实链路，当前未发布的新版 CLI 可从本地源码运行。它会自动执行
+如果只想最快确认真实链路，可直接运行 `xapi-to sandbox run`。它会自动执行
 `quote → create → wait → exec → terminate → cost`：
 
 ```bash
-cd /Users/daxiongya/Desktop/Projects/web3/x402/bsc/xapi-workspace/xapi-cli
-npm run build
-
-node dist/index.js sandbox run \
+npx xapi-to sandbox run \
   --host sandbox.xapi.to \
   --capabilities exec,files \
   --max-hourly-usd 0.20 \
@@ -88,8 +85,8 @@ node dist/index.js sandbox run \
   --format pretty
 ```
 
-通过时重点看：`readyState=RUNNING`、`result.exitCode=0`、marker 出现在 `stdout`、
-`cleanup.state=TERMINATED`、`finalState=TERMINATED`，并记录服务端返回的 `totalCost`。
+通过时重点看：`result.exitCode=0`、marker 出现在 `stdout`、
+`cleanup.state=TERMINATED`、`finalState=TERMINATED`，并记录服务端返回的 `totalCost`（加 `--verbose` 可查看 `readyState` 等完整详情）。
 
 ## 发现与报价
 

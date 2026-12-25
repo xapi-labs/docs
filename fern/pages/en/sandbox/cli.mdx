@@ -208,7 +208,7 @@ npx xapi-to sandbox exec <id> \
 npx xapi-to sandbox exec <id> -- npm test
 ```
 
-It returns `exitCode`, `stdout`, `stderr` and the duration. Don't decide success just by searching stdout for text;
+It returns `exitCode`, `stdout` and `stderr`. Don't decide success just by searching stdout for text;
 check the exit code too, and read the generated artifacts when needed.
 
 ## Files and artifacts
@@ -224,15 +224,14 @@ npx xapi-to sandbox file read <id> report.json
 npx xapi-to sandbox file read <id> output.zip --output ./output.zip
 ```
 
-The CLI transfers local binary files as base64. `--output` uses "create new file only" semantics and refuses to overwrite
-an existing local path.
+The CLI transfers local binary files as base64. `--output` refuses to overwrite an existing local path unless `--force` is passed.
 
 ## Web previews and ports
 
-Background commands work the same on every provider; `nohup` isn't needed. Once the service listens on `0.0.0.0`, you can get a temporary public address:
+Background commands work the same on every provider; `nohup` isn't needed. Pass `ports.public` when you need a browser-openable URL without custom auth headers (otherwise a cheaper provider like Daytona may be selected whose preview URL requires `x-daytona-preview-token`):
 
 ```bash
-npx xapi-to sandbox create --capabilities exec,ports --wait
+npx xapi-to sandbox create --capabilities exec,ports.public --wait
 
 npx xapi-to sandbox exec <id> --background --command \
   'python3 -m http.server 8080 --bind 0.0.0.0'
@@ -264,18 +263,20 @@ a provider supports "pause". Suspending may lower compute cost, but go by the li
 
 ## GPU and provider extensions
 
-A managed GPU Offering may not expose a standard shell and instead return connection info through an extension:
+The RunPod RTX 4090 offering supports standard `exec`, `files` and `ports` (preinstalled with CUDA 12.4/`nvcc`; foreground `exec` caps at 25 seconds — use `--background` for longer jobs), and exposes SSH details through its native extension:
 
 ```bash
 npx xapi-to sandbox quote \
   --gpu-count 1 \
-  --max-hourly-usd 2.00
+  --capabilities exec,tool:nvcc \
+  --max-hourly-usd 1.50
 
-npx xapi-to sandbox create \
-  --provider runpod \
+npx xapi-to sandbox run \
   --gpu-count 1 \
-  --max-hourly-usd 2.00 \
-  --wait
+  --capabilities exec,tool:nvcc \
+  --max-hourly-usd 1.50 \
+  --max-total-usd 0.10 \
+  --command 'nvidia-smi'
 
 npx xapi-to sandbox extension <id> runpod.connection_info --input '{}'
 npx xapi-to sandbox terminate <id> --provider runpod

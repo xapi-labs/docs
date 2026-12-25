@@ -66,19 +66,23 @@ quote → create → wait RUNNING → exec → terminate → wait TERMINATED →
 ```bash
 npx xapi-to sandbox run \
   --command 'python3 -c "print(6 * 7)"' \
+  --env '{"APP_ENV":"ci"}' \
   --max-hourly-usd 0.20 \
   --format pretty
 ```
 
-You can also pass everything after a bare `--` as the command:
+You can also pass everything after a bare `--` as positional arguments; each token is POSIX shell-quoted automatically:
 
 ```bash
-npx xapi-to sandbox run -- node --version
+npx xapi-to sandbox run -- python3 -c "print(6 * 7)"
 ```
+
+`sandbox run` applies a default `--max-hourly-usd 0.20` price ceiling for CPU runs. When you request a GPU (`--gpu-count`, `--gpu-model`, `--capabilities gpu`, or `--provider runpod`), the `$0.20` CPU default is omitted automatically unless you pass `--max-hourly-usd` explicitly.
 
 Key output fields to check:
 
-- `result.exitCode / stdout / stderr`: the remote execution result;
+- `provider`: the resolved provider name that actually ran the command;
+- `result.exitCode / stdout / stderr`: the remote execution result (under `--format table`, `stdout` and `stderr` are printed below the summary table);
 - `cleanup.operationStatus / state`: the cleanup operation and the server-side terminal state;
 - `finalState`: should be `TERMINATED`, or the provider terminal state `FAILED`;
 - `totalCost`: the cost settled by the server, not a number the client estimates from wall-clock time.
@@ -139,7 +143,7 @@ npx xapi-to sandbox quote \
   --format pretty
 ```
 
-`--format table` is handy for comparing specs quickly; truncated cells end with `…`. To copy a full
+`--format table` is handy for comparing specs quickly; `sandbox offerings --format table` sorts offerings ascending by `hourlyUsd` and includes `provider` and `snapshot` columns. Truncated cells end with `…`. To copy a full
 `quoteId`, instance ID or nested rate details, use the default JSON or `--format pretty`.
 
 Common selection flags:
@@ -147,13 +151,13 @@ Common selection flags:
 | Flag | Meaning |
 | --- | --- |
 | `--provider auto\|daytona\|cf-edge\|e2b\|runpod\|modal\|vc-sandbox` | Automatic selection or a pinned provider |
-| `--capabilities exec,files,ports` | Required standard capabilities |
+| `--capabilities exec,files,ports` | Required standard capabilities (`ports.public`, `snapshot`, `gpu`, `suspension`, `tool:<name>`, `network.unrestricted`) |
 | `--cpu / --memory / --volume` | Minimum CPU, memory in GiB, volume in GiB |
 | `--gpu-count / --gpu-model` | GPU count and model |
 | `--regions a,b` | Allowed regions |
 | `--min-runtime 24h` | Minimum continuous runtime; filters on lifecycle declarations and doesn't mean the host never restarts |
 | `--requirements '<json>'` | Full requirements object |
-| `--max-hourly-usd` | Hard hourly price cap checked before create |
+| `--max-hourly-usd` | Hard hourly price cap checked before create (`sandbox run` defaults to `0.20` for CPU runs and omits the default cap when requesting a GPU) |
 
 Every subcommand has its own help, for example `xapi-to sandbox create --help` and
 `xapi-to sandbox run --help`. The CLI rejects unknown flags before sending a request, so a misspelled flag is never silently ignored.
@@ -267,9 +271,20 @@ npx xapi-to sandbox resume <id>
 The Offering declares separately whether the file system, memory and processes are kept. Don't assume all runtime state survives just because
 a provider supports "pause". Suspending may lower compute cost, but go by the live bill.
 
+## Snapshots
+
+For offerings that declare `capabilities.snapshot=true` (visible in `sandbox offerings --format table` or selectable via `--capabilities exec,snapshot`), you can capture a snapshot directly from the CLI:
+
+```bash
+npx xapi-to sandbox snapshot <id>
+npx xapi-to sandbox snapshot <id> --idempotency-key "snap-${JOB_ID}" --format table
+```
+
+The command calls `POST /v1/sandboxes/{id}/snapshot` and returns the completed operation along with provider snapshot metadata (such as `result.snapshotId` and `result.name`). Providers with automatic cleanup remove owned snapshots when the instance terminates.
+
 ## GPU and provider extensions
 
-The RunPod RTX 4090 offering supports standard `exec`, `files` and `ports` (preinstalled with CUDA 12.4/`nvcc`; foreground `exec` caps at 25 seconds — use `--background` for longer jobs), and exposes SSH details through its native extension:
+The RunPod RTX 4090 offering supports standard `exec`, `files` and `ports` (preinstalled with CUDA 12.4/`nvcc`; foreground `exec` caps at 25 seconds — use `--background` for longer jobs), and exposes SSH details through its native extension. `sandbox run` omits the `$0.20/h` CPU default cap when `--gpu-count`, `--gpu-model`, `--capabilities gpu`, or `--provider runpod` is set, while still honoring any explicit `--max-hourly-usd` ceiling:
 
 ```bash
 npx xapi-to sandbox quote \

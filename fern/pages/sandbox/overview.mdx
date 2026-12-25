@@ -13,7 +13,7 @@ AI / Application
       ▼
 xAPI Sandbox Gateway
       │  quote · lifecycle · audit · billing
-      ├── Daytona / E2B / Runloop / Modal / Vercel
+      ├── Daytona / E2B / Modal / Vercel
       ├── Cloudflare Sandbox
       └── RunPod GPU
 ```
@@ -113,6 +113,9 @@ PROVISIONING ──► RUNNING ──► SUSPENDED ──► RUNNING
 ## 选择供应商还是自动选型
 
 默认使用自动选型，让 Gateway 在当前健康、符合能力且不超过预算的 Offering 中选择。
+首选供应商开不出机器时，Gateway 会确认没有留下机器，再把同一个实例换到下一家。实例 ID 不变，
+价格可能变化，但不超过你设置的价格上限；没有设置时不超过首选价格的 2 倍。最终供应商和价格以实例详情为准。
+
 只有下列情况才建议固定供应商：
 
 - 必须验证某个供应商适配器；
@@ -124,9 +127,9 @@ Cloudflare 的 Browser Use、keepAlive、会话、代码解释器、后台进程
 [Cloudflare 专属能力](/sandbox/cloudflare)。
 
 <Warning>
-  “支持 Sandbox”不等于所有供应商都支持同一组能力。GPU Offering 可能只提供管理型
-  连接扩展而没有标准 `exec/files`；Cloudflare 当前 Offering 也可能不支持显式
-  `suspend/resume`。始终以实时 Offering 声明为准。
+  “支持 Sandbox”不等于所有供应商都支持同一组能力。例如 RunPod 前台命令上限为 25 秒、默认不含
+  `node`/`torch`（预装 CUDA/`nvcc`）；Daytona 仅支持 HTTPS 出网且预览端口需带认证请求头；
+  Cloudflare 与 Modal 不支持显式 `suspend/resume`。始终以实时 Offering 声明为准。
 </Warning>
 
 ## 连续运行上限怎么读

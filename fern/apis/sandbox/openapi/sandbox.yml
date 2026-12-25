@@ -62,6 +62,28 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Offering'
+  /v1/offerings/{offeringId}:
+    get:
+      operationId: getOffering
+      summary: 查看单个规格
+      description: 返回一个规格的完整说明，含每个供应商扩展的用途、参数格式和价格。
+      tags: [Discovery]
+      security: []
+      parameters:
+        - name: offeringId
+          in: path
+          required: true
+          description: 来自 GET /v1/offerings
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: 规格详情
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Offering'
+                  - $ref: '#/components/schemas/ExtensionList'
   /v1/environments:
     get:
       operationId: listEnvironments
@@ -441,8 +463,9 @@ paths:
       summary: 执行 Shell 命令
       description: |
         需要实例为 RUNNING，且 offering 声明 exec 能力。前台命令的非零 exitCode 是远端命令失败，
-        不等同于 HTTP 失败。需要启动 Web 服务等长驻进程时可传 background=true，但必须先确认
-        offering.capabilities.backgroundExec=true；此时响应表示后台会话已接受，不代表进程已经监听端口。
+        不等同于 HTTP 失败。需要启动 Web 服务或长任务时传 background=true，每家供应商用法相同：
+        响应立即返回 background.commandId，用下面的后台命令接口查看日志、等待结束或停止。
+        返回 commandId 表示命令已启动，不代表进程已经监听端口。
       tags: [Execution]
       x-fern-examples:
         - name: 验证 Shell 输出
@@ -468,8 +491,7 @@ paths:
               stderr: ''
               truncated: false
               background:
-                sessionId: xapi-aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee
-                commandId: aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee
+                commandId: cmd_4f1c2a9b7e30
       parameters:
         - $ref: '#/components/parameters/SandboxId'
       requestBody:
@@ -488,6 +510,69 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/CommandResult' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    get:
+      operationId: listBackgroundCommands
+      summary: 列出后台命令
+      description: 按启动时间倒序返回最近的后台命令及其状态，不含输出。需要实例为 RUNNING。
+      tags: [Execution]
+      parameters:
+        - $ref: '#/components/parameters/SandboxId'
+      responses:
+        '200':
+          description: 后台命令
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [commands]
+                properties:
+                  commands:
+                    type: array
+                    items: { $ref: '#/components/schemas/BackgroundCommand' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /v1/sandboxes/{id}/commands/{commandId}:
+    get:
+      operationId: getBackgroundCommand
+      summary: 查看后台命令
+      description: 返回后台命令的状态、退出码，以及 stdout 和 stderr 各自最后 64 KB。轮询到 status 不是 RUNNING 即结束。
+      tags: [Execution]
+      parameters:
+        - $ref: '#/components/parameters/SandboxId'
+        - name: commandId
+          in: path
+          required: true
+          description: 创建后台命令时返回的 commandId。
+          schema: { type: string, pattern: '^cmd_[0-9a-f]{12}$' }
+      responses:
+        '200':
+          description: 后台命令
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackgroundCommand' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /v1/sandboxes/{id}/commands/{commandId}/kill:
+    post:
+      operationId: killBackgroundCommand
+      summary: 停止后台命令
+      description: 停止命令及其子进程，返回最终状态和输出。已经结束的命令保持原状态。
+      tags: [Execution]
+      parameters:
+        - $ref: '#/components/parameters/SandboxId'
+        - name: commandId
+          in: path
+          required: true
+          description: 创建后台命令时返回的 commandId。
+          schema: { type: string, pattern: '^cmd_[0-9a-f]{12}$' }
+      responses:
+        '200':
+          description: 后台命令
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackgroundCommand' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
   /v1/sandboxes/{id}/files:
@@ -612,6 +697,27 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PortResult' }
+  /v1/sandboxes/{id}/extensions:
+    get:
+      operationId: listExtensions
+      summary: 列出供应商扩展
+      description: 列出这个 Sandbox 可用的供应商扩展，含用途、参数格式和价格。
+      tags: [Execution]
+      parameters:
+        - $ref: '#/components/parameters/SandboxId'
+      responses:
+        '200':
+          description: 扩展清单
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ExtensionList' }
+              example:
+                extensions:
+                  - id: runpod.connection_info
+                    description: Get the public IP and port mappings.
+                    inputSchema: { type: object, properties: {} }
+                    changesState: false
+                    priceUsd: '0'
   /v1/sandboxes/{id}/extensions/{extensionId}:
     post:
       operationId: invokeExtension
@@ -650,6 +756,25 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ExtensionResult' }
+  /v1/sandboxes/{id}/snapshot:
+    post:
+      operationId: snapshotSandbox
+      summary: 创建快照
+      description: 为支持快照能力的运行中或已暂停实例创建快照；销毁实例时支持自动清理归属快照的供应商会随机器一并回收。
+      tags: [Lifecycle]
+      parameters:
+        - $ref: '#/components/parameters/SandboxId'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ActionRequest' }
+      responses:
+        '201':
+          description: 快照操作结果
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Operation' }
   /v1/sandbox-history:
     get:
       operationId: listSandboxHistory
@@ -679,7 +804,7 @@ paths:
             default: ALL
         - name: search
           in: query
-          description: 按实例 ID、幂等键、offering 名称或供应商名称进行文本检索。
+          description: 按实例 ID、offering 名称或供应商名称进行文本检索。
           schema: { type: string, maxLength: 160 }
         - name: provider
           in: query
@@ -699,8 +824,8 @@ paths:
           schema: { type: integer, minimum: 1, default: 1 }
         - name: pageSize
           in: query
-          description: 每页记录数，范围 1–100。
-          schema: { type: integer, minimum: 1, maximum: 100, default: 100 }
+          description: 每页记录数，范围 1–100，默认 20。
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
       responses:
         '200':
           description: 历史分页结果
@@ -733,13 +858,14 @@ paths:
         - $ref: '#/components/parameters/SandboxId'
         - name: kind
           in: query
-          required: true
+          required: false
           description: |
-            审计流类型：operations=用户/系统操作；events=供应商状态事件；
+            审计流类型（默认 operations）：operations=用户/系统操作；events=供应商状态事件；
             usageSegments=按状态切分的用量；billingPeriods=费用预留与最终结算。
           schema:
             type: string
             enum: [operations, events, usageSegments, billingPeriods]
+            default: operations
           example: operations
         - name: page
           in: query
@@ -747,8 +873,8 @@ paths:
           schema: { type: integer, minimum: 1, default: 1 }
         - name: pageSize
           in: query
-          description: 每页审计记录数，范围 1–100。
-          schema: { type: integer, minimum: 1, maximum: 100, default: 100 }
+          description: 每页审计记录数，范围 1–100，默认 50。
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
       responses:
         '200':
           description: 审计分页结果
@@ -891,8 +1017,10 @@ components:
         capabilities:
           type: array
           description: |
-            必须具备的能力名称。常用值：exec=执行命令、backgroundExec=后台长驻命令、
-            files=文件读写、ports=端口访问、snapshot=快照；扩展能力以实时 offering 声明为准。
+            必须具备的能力名称。常用值：exec=执行命令（含后台命令）、files=文件读写、ports=端口访问、
+            ports.public=浏览器免请求头直开公网端口、snapshot=快照、gpu=带 GPU、network.unrestricted=出网不受限、
+            tool:node 等=预装了该程序、
+            suspension.PRESERVES_PROCESSES=挂起后进程还在；扩展能力以实时 offering 声明为准。
           maxItems: 50
           uniqueItems: true
           items: { type: string, maxLength: 160 }
@@ -964,6 +1092,14 @@ components:
               type: boolean
               default: false
               description: 访问已暂停实例时是否自动恢复；offering 不支持该能力时创建会失败。
+            maxLifetimeSeconds:
+              type: integer
+              minimum: 60
+              description: 服务端最长存活秒数；到期由监控自动终止（即使客户端断网或崩溃）。
+            maxTotalUsd:
+              type: string
+              pattern: '^\d{1,6}(?:\.\d{1,8})?$'
+              description: 服务端累计消费硬上限（USD 十进制字符串）；接近上限时自动终止。
         metadata:
           type: object
           additionalProperties: true
@@ -1107,12 +1243,30 @@ components:
       type: object
       description: offering 对标准 Sandbox 能力和供应商扩展的声明；调用能力接口前应检查对应布尔值。
       properties:
+        tools:
+          type: array
+          items: { type: string }
+          description: 默认镜像预装的程序，例如 python3、node、git。
+        network:
+          type: object
+          description: 实测的出网范围。
+          properties:
+            egress:
+              type: string
+              enum: [UNKNOWN, RESTRICTED, UNRESTRICTED]
+              description: UNRESTRICTED=HTTP、HTTPS 和任意 TCP 端口都能访问。
+            verified:
+              type: boolean
+              description: 是否实测过。
+            description:
+              type: string
+              description: 限制说明。
         exec:
           type: boolean
           description: 是否支持执行 Shell 命令。
         backgroundExec:
           type: boolean
-          description: 是否支持 background=true，在 HTTP 响应后继续保留供应商托管的后台命令会话；启动 Web 服务前应检查此字段。
+          description: 后台命令由 xAPI 统一实现，支持 exec 的机器都支持，此字段与 exec 相同。
         files:
           type: boolean
           description: 是否支持文件读取、写入和目录枚举。
@@ -1122,6 +1276,9 @@ components:
         ports:
           type: boolean
           description: 是否支持把实例内监听端口映射为外部访问地址。
+        publicPorts:
+          type: boolean
+          description: 为 true 表示暴露出的预览 URL 可直接用浏览器免自定义请求头打开；false 表示需附带认证请求头。
         snapshot:
           type: boolean
           description: 是否支持快照相关能力；具体调用方式可能由扩展提供。
@@ -1683,6 +1840,19 @@ components:
             resumeOnAccess:
               type: boolean
               description: 访问暂停实例时是否尝试自动恢复；必须由 offering 支持。
+            maxTotalUsd:
+              type: string
+              nullable: true
+              description: 服务端累计消费硬上限（USD），未设时为 null。
+            expiresAt:
+              type: string
+              format: date-time
+              nullable: true
+              description: 按 maxLifetimeSeconds 推导的自动终止时间，未设时为 null。
+        terminationReason:
+          type: string
+          nullable: true
+          description: 终止原因（如 USER_REQUESTED、MAX_LIFETIME、MAX_TOTAL_USD、INSUFFICIENT_BALANCE）。
         autoResume:
           type: boolean
           deprecated: true
@@ -1783,14 +1953,13 @@ components:
           minimum: 1
           maximum: 3600
           default: 60
-          description: 远端命令最长执行秒数；超时会停止等待并记录失败，不会自动销毁整个 Sandbox。
+          description: 远端命令最长执行秒数。超时返回退出码 124 和说明，不会销毁 Sandbox。RunPod 单条命令最多 25 秒。
         background:
           type: boolean
           default: false
           description: |
-            true=在供应商托管的异步会话中启动命令并立即返回，适合监听端口的 Web 服务；
-            仅当 offering.capabilities.backgroundExec=true 时可用。不要用 shell 的 nohup/& 替代：
-            部分供应商会在前台 exec 请求结束时回收该命令会话及其子进程。
+            true=启动命令并立即返回 commandId，命令继续运行，适合 Web 服务和长任务，每家供应商都可用。
+            此时 timeoutSeconds 是命令自身的最长寿命，省略则不限时。不需要在命令里写 nohup 或 &。
     CommandResult:
       type: object
       description: 远端进程结果。HTTP 201 表示调用成功返回，业务成功仍需检查 exitCode。
@@ -1798,7 +1967,7 @@ components:
       properties:
         exitCode:
           type: integer
-          description: 前台命令的远端进程退出码。background=true 时 0 仅表示后台会话已接受，不能证明进程已就绪或最终成功。
+          description: 前台命令的远端进程退出码。background=true 时 0 仅表示命令已启动，最终退出码用后台命令接口查询。
         stdout:
           type: string
           description: 命令标准输出。可能为空，也可能因输出上限被截断。
@@ -1810,20 +1979,45 @@ components:
           description: stdout 或 stderr 是否超过响应上限而被截断；为 true 时完整制品应写入文件再下载。
         background:
           type: object
-          description: 仅 background=true 时返回的供应商托管会话标识；用于审计和问题定位，不是公开访问凭证。
-          required: [sessionId, commandId]
+          description: 仅 background=true 时返回。
+          required: [commandId]
           properties:
-            sessionId:
-              type: string
-              description: xAPI 在供应商内创建并保留到 Sandbox 销毁的命令会话 ID。
             commandId:
               type: string
-              description: 供应商返回的异步命令 ID。
+              description: 后台命令 ID，用于查询日志和停止。
       example:
         exitCode: 0
         stdout: "XAPI_SANDBOX_OK=42\n"
         stderr: ''
         truncated: false
+    BackgroundCommand:
+      type: object
+      required: [commandId, status, exitCode, startedAt]
+      properties:
+        commandId: { type: string, pattern: '^cmd_[0-9a-f]{12}$' }
+        status:
+          type: string
+          enum: [RUNNING, EXITED, KILLED, LOST]
+          description: RUNNING=运行中；EXITED=自行结束；KILLED=被停止；LOST=机器重启过，进程已不在。
+        exitCode:
+          type: integer
+          nullable: true
+          description: 退出码；未结束或 LOST 时为 null。到达 timeoutSeconds 时为 124。
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: 启动时间；未知时为 null。
+        command:
+          type: string
+          description: 原始命令，仅列表返回。
+        stdoutBytes: { type: integer }
+        stderrBytes: { type: integer }
+        stdout: { type: string }
+        stderr: { type: string }
+        truncated:
+          type: boolean
+          description: 输出是否只保留了最后一部分。
     FileWriteRequest:
       type: object
       description: 向 Sandbox 工作区写入文本或二进制内容。
@@ -1924,6 +2118,21 @@ components:
         url: https://preview.example.invalid
         token: REDACTED
         headers: {}
+    ExtensionList:
+      type: object
+      required: [extensions]
+      properties:
+        extensions:
+          type: array
+          items:
+            type: object
+            required: [id, inputSchema, changesState, priceUsd]
+            properties:
+              id: { type: string }
+              description: { type: string, nullable: true }
+              inputSchema: { type: object, additionalProperties: true }
+              changesState: { type: boolean }
+              priceUsd: { type: string }
     ExtensionRequest:
       type: object
       description: 调用 offering 明确声明的供应商扩展。

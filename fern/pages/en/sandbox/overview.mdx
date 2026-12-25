@@ -13,7 +13,7 @@ AI / Application
       ▼
 xAPI Sandbox Gateway
       │  quote · lifecycle · audit · billing
-      ├── Daytona / E2B / Runloop / Modal / Vercel
+      ├── Daytona / E2B / Modal / Vercel
       ├── Cloudflare Sandbox
       └── RunPod GPU
 ```
@@ -112,6 +112,9 @@ no usage segment or bill is left open, and the final list of active instances ha
 ## Pick a provider or let the Gateway choose
 
 By default, use automatic selection: the Gateway chooses from the Offerings that are currently healthy, have the required capabilities and stay within budget.
+
+If the first provider cannot create the machine, the Gateway confirms nothing was left behind and moves the same instance to the next provider. The instance ID stays the same. The price may change, but never exceeds your price ceiling, or twice the first price when you set none. Read the final provider and price from the instance.
+
 Pin a provider only when:
 
 - you have to verify a specific provider adapter;
@@ -123,9 +126,7 @@ For Cloudflare Browser Use, keepAlive, sessions, the code interpreter, backgroun
 [Cloudflare-specific capabilities](/en/sandbox/cloudflare).
 
 <Warning>
-  "Supports Sandbox" doesn't mean every provider supports the same set of capabilities. A GPU Offering may only provide a managed
-  connection extension without standard `exec/files`, and the current Cloudflare Offering may not support explicit
-  `suspend/resume`. Always go by the live Offering declaration.
+  "Supports Sandbox" doesn't mean every provider supports the same set of capabilities. For example, RunPod caps foreground `exec` at 25 seconds and ships CUDA/`nvcc` without `node`/`torch`; Daytona restricts egress to HTTPS and requires an auth header on preview URLs; Cloudflare and Modal don't support explicit `suspend/resume`. Always go by the live Offering declaration.
 </Warning>
 
 ## How to read the continuous runtime limit

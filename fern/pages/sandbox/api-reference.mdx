@@ -1,6 +1,6 @@
 ---
 title: 全部 REST API 与测试
-subtitle: 17 个 Sandbox 接口集中在一个页面，默认使用 Production，也可切换 Test Gateway。
+subtitle: 19 个 Sandbox 接口集中在一个页面，默认使用 Production，也可切换 Test Gateway。
 ---
 
 <Warning>
@@ -10,13 +10,13 @@ subtitle: 17 个 Sandbox 接口集中在一个页面，默认使用 Production�
 
 <CardGroup cols={2}>
   <Card title="发现与报价" icon="fa-solid fa-magnifying-glass-dollar" href="#发现与报价">
-    3 个接口：规格、环境与报价。
+    4 个接口：规格列表、规格详情、环境与报价。
   </Card>
   <Card title="实例生命周期" icon="fa-solid fa-arrows-rotate" href="#实例生命周期">
     6 个接口：列表、创建、详情、暂停、恢复与终止。
   </Card>
   <Card title="执行与制品" icon="fa-solid fa-terminal" href="#执行与制品">
-    6 个接口：Shell、文件、目录、端口与扩展。
+    7 个接口：Shell、文件、目录、端口与扩展。
   </Card>
   <Card title="审计与历史" icon="fa-solid fa-clock-rotate-left" href="#审计与历史">
     2 个接口：实例历史与四类审计流。
@@ -71,16 +71,13 @@ subtitle: 17 个 Sandbox 接口集中在一个页面，默认使用 Production�
   才切换到 `https://sandbox.test.xapi.to`。两个环境都会申请真实供应商资源并产生实际费用。
 </Tip>
 
-### 本地新版 CLI 一键验收
+### CLI 一键验收
 
-如果只想最快确认真实链路，当前未发布的新版 CLI 可从本地源码运行。它会自动执行
+如果只想最快确认真实链路，可直接运行 `xapi-to sandbox run`。它会自动执行
 `quote → create → wait → exec → terminate → cost`：
 
 ```bash
-cd /Users/daxiongya/Desktop/Projects/web3/x402/bsc/xapi-workspace/xapi-cli
-npm run build
-
-node dist/index.js sandbox run \
+npx xapi-to sandbox run \
   --host sandbox.xapi.to \
   --capabilities exec,files \
   --max-hourly-usd 0.20 \
@@ -88,8 +85,8 @@ node dist/index.js sandbox run \
   --format pretty
 ```
 
-通过时重点看：`readyState=RUNNING`、`result.exitCode=0`、marker 出现在 `stdout`、
-`cleanup.state=TERMINATED`、`finalState=TERMINATED`，并记录服务端返回的 `totalCost`。
+通过时重点看：`result.exitCode=0`、marker 出现在 `stdout`、
+`cleanup.state=TERMINATED`、`finalState=TERMINATED`，并记录服务端返回的 `totalCost`（加 `--verbose` 可查看 `readyState` 等完整详情）。
 
 ## 发现与报价
 
@@ -103,6 +100,19 @@ node dist/index.js sandbox run \
   </Tab>
   <Tab title="Test" language="test">
     <RunnableEndpoint endpoint="GET /v1/offerings" defaultEnvironment="Test" />
+  </Tab>
+</Tabs>
+
+### 查看单个规格
+
+返回规格的完整说明，含每个供应商扩展的用途、参数格式和价格。
+
+<Tabs>
+  <Tab title="Production" language="production">
+    <RunnableEndpoint endpoint="GET /v1/offerings/{offeringId}" defaultEnvironment="Production" collapsed />
+  </Tab>
+  <Tab title="Test" language="test">
+    <RunnableEndpoint endpoint="GET /v1/offerings/{offeringId}" defaultEnvironment="Test" collapsed />
   </Tab>
 </Tabs>
 
@@ -224,9 +234,14 @@ node dist/index.js sandbox run \
 
 HTTP 成功并不等于命令成功；还必须检查 `exitCode=0`。
 
-需要启动 Web 服务等长驻进程时，先确认 Offering 返回
-`capabilities.backgroundExec=true`，再传 `background=true`。这会创建供应商托管的后台会话；
-普通命令不要开启。后台响应只证明会话已接受，仍需轮询应用健康地址确认服务真正就绪。
+需要启动 Web 服务或长任务时传 `background=true`，每家供应商用法相同。响应立即返回
+`background.commandId`，之后用它查看日志和退出码，或停止命令：
+
+- `GET /v1/sandboxes/{id}/commands`：列出后台命令
+- `GET /v1/sandboxes/{id}/commands/{commandId}`：状态、退出码和最近输出
+- `POST /v1/sandboxes/{id}/commands/{commandId}/kill`：停止命令及其子进程
+
+返回 `commandId` 只说明命令已启动，仍需轮询应用健康地址确认服务就绪。
 
 <Tabs>
   <Tab title="Production" language="production">
@@ -272,8 +287,8 @@ HTTP 成功并不等于命令成功；还必须检查 `exitCode=0`。
 
 ### 获取端口访问地址
 
-实例内服务必须使用 `background=true` 启动并监听 `0.0.0.0`，且 Offering 同时声明
-`backgroundExec` 与 `ports`。取得 URL 后仍要带返回的 headers（如有）从外部请求 marker，
+实例内服务用 `background=true` 启动并监听 `0.0.0.0`，且 Offering 声明 `ports`。
+取得 URL 后仍要带返回的 headers（如有）从外部请求 marker，
 不能把“拿到 URL”当成应用就绪。
 
 <Tabs>
@@ -285,9 +300,22 @@ HTTP 成功并不等于命令成功；还必须检查 `exitCode=0`。
   </Tab>
 </Tabs>
 
+### 列出供应商扩展
+
+列出这个 Sandbox 可用的扩展，含用途、参数格式和价格。
+
+<Tabs>
+  <Tab title="Production" language="production">
+    <RunnableEndpoint endpoint="GET /v1/sandboxes/{id}/extensions" defaultEnvironment="Production" collapsed />
+  </Tab>
+  <Tab title="Test" language="test">
+    <RunnableEndpoint endpoint="GET /v1/sandboxes/{id}/extensions" defaultEnvironment="Test" collapsed />
+  </Tab>
+</Tabs>
+
 ### 调用供应商扩展
 
-只调用 offering 明确声明的扩展，例如 `runpod.connection_info`。
+每家的专有能力不同。先用 `GET /v1/sandboxes/{id}/extensions` 列出可用扩展的用途、参数格式和价格，再调用，例如 `runpod.connection_info`。创建前可以用 `GET /v1/offerings/{offeringId}` 查看。
 
 <Tabs>
   <Tab title="Production" language="production">

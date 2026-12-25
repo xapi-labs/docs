@@ -146,7 +146,7 @@ npx xapi-to sandbox quote \
 
 | 参数 | 含义 |
 | --- | --- |
-| `--provider auto\|daytona\|cf-edge\|e2b\|runpod\|runloop\|modal\|vc-sandbox` | 自动选型或固定供应商 |
+| `--provider auto\|daytona\|cf-edge\|e2b\|runpod\|modal\|vc-sandbox` | 自动选型或固定供应商 |
 | `--capabilities exec,files,ports` | 所需标准能力 |
 | `--cpu / --memory / --volume` | 最低 CPU、内存 GiB、卷 GiB |
 | `--gpu-count / --gpu-model` | GPU 数量与型号 |
@@ -214,7 +214,7 @@ npx xapi-to sandbox exec <id> \
 npx xapi-to sandbox exec <id> -- npm test
 ```
 
-返回 `exitCode`、`stdout`、`stderr` 和耗时。不要只搜索 stdout 中的文本来判断成功；
+返回 `exitCode`、`stdout` 和 `stderr`。不要只搜索 stdout 中的文本来判断成功；
 同时检查退出码，并在必要时读取生成的产物。
 
 ## 文件与产物
@@ -230,28 +230,26 @@ npx xapi-to sandbox file read <id> report.json
 npx xapi-to sandbox file read <id> output.zip --output ./output.zip
 ```
 
-CLI 会以 base64 传输本地二进制文件；`--output` 使用“只创建新文件”语义，拒绝覆盖
-已有本地路径。
+CLI 会以 base64 传输本地二进制文件；`--output` 默认拒绝覆盖已有本地路径，需要覆盖时传 `--force`。
 
 ## Web 预览与端口
 
-先从 Offering 确认同时支持 `backgroundExec` 与 `ports`。实例内服务监听 `0.0.0.0`
-后，可取得临时公网地址：
+后台命令在每家供应商用法相同，不需要 `nohup`。需要浏览器免认证头直开的链接时请传 `ports.public`（否则可能选到需 `x-daytona-preview-token` 请求头的 Daytona）：
 
 ```bash
-npx xapi-to sandbox create \
-  --provider daytona \
-  --capabilities exec,backgroundExec,ports \
-  --wait
+npx xapi-to sandbox create --capabilities exec,ports.public --wait
 
-npx xapi-to sandbox exec <id> --provider daytona --background --command \
-  'python3 -m http.server 25319 --bind 0.0.0.0'
+npx xapi-to sandbox exec <id> --background --command \
+  'python3 -m http.server 8080 --bind 0.0.0.0'
+npx xapi-to sandbox port <id> 8080
 
-npx xapi-to sandbox port <id> 25319 --provider daytona
+npx xapi-to sandbox ps <id>
+npx xapi-to sandbox logs <id> <command-id> --wait
+npx xapi-to sandbox kill <id> <command-id>
 ```
 
-不要用 `nohup ... &` 模拟标准后台能力：部分供应商会在前台 exec 会话结束时回收子进程。
-后台命令返回 session/command ID 只表示已接受；取得 URL 后仍应带上端口响应中的
+`logs --wait` 等命令结束，并以命令的退出码退出。
+后台命令返回 command ID 只表示已启动；取得 URL 后仍应带上端口响应中的
 `headers`（如有），从外部请求并验证预期 marker。返回 URL 不等于 DNS、TLS 和应用已经
 就绪；使用有上限的重试，失败后仍要销毁实例。销毁后临时 URL 会失效。
 
@@ -271,24 +269,33 @@ npx xapi-to sandbox resume <id>
 
 ## GPU 与供应商扩展
 
-管理型 GPU Offering 可能不暴露标准 Shell，而是通过扩展返回连接信息：
+当前 RunPod RTX 4090 支持标准 `exec`、`files` 与 `ports`（预装 CUDA 12.4/`nvcc`，前台 `exec` 上限 25 秒，长任务请加 `--background`），同时可通过扩展查询 SSH 连接信息：
 
 ```bash
 npx xapi-to sandbox quote \
   --gpu-count 1 \
-  --max-hourly-usd 2.00
+  --capabilities exec,tool:nvcc \
+  --max-hourly-usd 1.50
 
-npx xapi-to sandbox create \
-  --provider runpod \
+npx xapi-to sandbox run \
   --gpu-count 1 \
-  --max-hourly-usd 2.00 \
-  --wait
+  --capabilities exec,tool:nvcc \
+  --max-hourly-usd 1.50 \
+  --max-total-usd 0.10 \
+  --command 'nvidia-smi'
 
 npx xapi-to sandbox extension <id> runpod.connection_info --input '{}'
 npx xapi-to sandbox terminate <id> --provider runpod
 ```
 
-扩展 ID 必须来自 Offering 的 `capabilities.extensionIds`，不要猜测未声明的扩展。
+每家都有自己的专有能力。先列出来，再调用；清单里有用途、参数格式和价格：
+
+```bash
+npx xapi-to sandbox offerings <offering-id>
+npx xapi-to sandbox extension <id>
+```
+
+缺少必填参数的调用会直接被拒绝，错误信息里附带参数格式。
 
 ## 历史、日志与账单
 

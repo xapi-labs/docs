@@ -146,7 +146,7 @@ Common selection flags:
 
 | Flag | Meaning |
 | --- | --- |
-| `--provider auto\|daytona\|cf-edge\|e2b\|runpod\|runloop\|modal\|vc-sandbox` | Automatic selection or a pinned provider |
+| `--provider auto\|daytona\|cf-edge\|e2b\|runpod\|modal\|vc-sandbox` | Automatic selection or a pinned provider |
 | `--capabilities exec,files,ports` | Required standard capabilities |
 | `--cpu / --memory / --volume` | Minimum CPU, memory in GiB, volume in GiB |
 | `--gpu-count / --gpu-model` | GPU count and model |
@@ -214,7 +214,7 @@ npx xapi-to sandbox exec <id> \
 npx xapi-to sandbox exec <id> -- npm test
 ```
 
-It returns `exitCode`, `stdout`, `stderr` and the duration. Don't decide success just by searching stdout for text;
+It returns `exitCode`, `stdout` and `stderr`. Don't decide success just by searching stdout for text;
 check the exit code too, and read the generated artifacts when needed.
 
 ## Files and artifacts
@@ -230,28 +230,26 @@ npx xapi-to sandbox file read <id> report.json
 npx xapi-to sandbox file read <id> output.zip --output ./output.zip
 ```
 
-The CLI transfers local binary files as base64. `--output` uses "create new file only" semantics and refuses to overwrite
-an existing local path.
+The CLI transfers local binary files as base64. `--output` refuses to overwrite an existing local path unless `--force` is passed.
 
 ## Web previews and ports
 
-First confirm in the Offering that both `backgroundExec` and `ports` are supported. Once the service in the instance listens on `0.0.0.0`,
-you can get a temporary public address:
+Background commands work the same on every provider; `nohup` isn't needed. Pass `ports.public` when you need a browser-openable URL without custom auth headers (otherwise a cheaper provider like Daytona may be selected whose preview URL requires `x-daytona-preview-token`):
 
 ```bash
-npx xapi-to sandbox create \
-  --provider daytona \
-  --capabilities exec,backgroundExec,ports \
-  --wait
+npx xapi-to sandbox create --capabilities exec,ports.public --wait
 
-npx xapi-to sandbox exec <id> --provider daytona --background --command \
-  'python3 -m http.server 25319 --bind 0.0.0.0'
+npx xapi-to sandbox exec <id> --background --command \
+  'python3 -m http.server 8080 --bind 0.0.0.0'
+npx xapi-to sandbox port <id> 8080
 
-npx xapi-to sandbox port <id> 25319 --provider daytona
+npx xapi-to sandbox ps <id>
+npx xapi-to sandbox logs <id> <command-id> --wait
+npx xapi-to sandbox kill <id> <command-id>
 ```
 
-Don't emulate the standard background capability with `nohup ... &`: some providers reap child processes when the foreground exec session ends.
-A background command returning a session/command ID only means it was accepted. After you get the URL, still send the
+`logs --wait` waits for the command to end and exits with its exit code.
+A background command returning a command ID only means it started. After you get the URL, still send the
 `headers` from the port response (if any), request it from outside and verify the expected marker. A returned URL doesn't mean DNS, TLS and the app are
 ready; use bounded retries, and terminate the instance even if they fail. The temporary URL stops working after termination.
 
@@ -271,24 +269,33 @@ a provider supports "pause". Suspending may lower compute cost, but go by the li
 
 ## GPU and provider extensions
 
-A managed GPU Offering may not expose a standard shell and instead return connection info through an extension:
+The RunPod RTX 4090 offering supports standard `exec`, `files` and `ports` (preinstalled with CUDA 12.4/`nvcc`; foreground `exec` caps at 25 seconds — use `--background` for longer jobs), and exposes SSH details through its native extension:
 
 ```bash
 npx xapi-to sandbox quote \
   --gpu-count 1 \
-  --max-hourly-usd 2.00
+  --capabilities exec,tool:nvcc \
+  --max-hourly-usd 1.50
 
-npx xapi-to sandbox create \
-  --provider runpod \
+npx xapi-to sandbox run \
   --gpu-count 1 \
-  --max-hourly-usd 2.00 \
-  --wait
+  --capabilities exec,tool:nvcc \
+  --max-hourly-usd 1.50 \
+  --max-total-usd 0.10 \
+  --command 'nvidia-smi'
 
 npx xapi-to sandbox extension <id> runpod.connection_info --input '{}'
 npx xapi-to sandbox terminate <id> --provider runpod
 ```
 
-Extension IDs must come from the Offering's `capabilities.extensionIds`; don't guess undeclared extensions.
+Each provider has its own native features. List them before calling one; the list includes a description, input schema and price:
+
+```bash
+npx xapi-to sandbox offerings <offering-id>
+npx xapi-to sandbox extension <id>
+```
+
+A call that misses a required field is rejected, and the error includes the schema.
 
 ## History, logs and billing
 

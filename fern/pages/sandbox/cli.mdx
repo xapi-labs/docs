@@ -61,19 +61,23 @@ quote → create → wait RUNNING → exec → terminate → wait TERMINATED →
 ```bash
 npx xapi-to sandbox run \
   --command 'python3 -c "print(6 * 7)"' \
+  --env '{"APP_ENV":"ci"}' \
   --max-hourly-usd 0.20 \
   --format pretty
 ```
 
-也可把裸 `--` 后的内容作为命令：
+也可把裸 `--` 后的内容作为位置参数传入；每个参数会自动按 POSIX Shell 规则转义：
 
 ```bash
-npx xapi-to sandbox run -- node --version
+npx xapi-to sandbox run -- python3 -c "print(6 * 7)"
 ```
+
+`sandbox run` 对 CPU 任务默认设置 `--max-hourly-usd 0.20` 的小时上限；请求 GPU（`--gpu-count`、`--gpu-model`、`--capabilities gpu` 或 `--provider runpod`）时会自动省略 `$0.20` 的默认 CPU 上限，除非显式传入 `--max-hourly-usd`。
 
 重点检查输出字段：
 
-- `result.exitCode / stdout / stderr`：远程执行结果；
+- `provider`：实际执行命令的已解析供应商名称；
+- `result.exitCode / stdout / stderr`：远程执行结果（使用 `--format table` 时会在摘要表下方完整打印 `stdout` 和 `stderr`）；
 - `cleanup.operationStatus / state`：清理操作和服务端终态；
 - `finalState`：应为 `TERMINATED`，或供应商终态 `FAILED`；
 - `totalCost`：服务端结算费用，不是客户端按墙钟时间估算的数字。
@@ -134,7 +138,7 @@ npx xapi-to sandbox quote \
   --format pretty
 ```
 
-`--format table` 适合快速比较规格；被截断的单元格会以 `…` 结尾。复制完整的
+`--format table` 适合快速比较规格；`sandbox offerings --format table` 会按 `hourlyUsd` 升序排列，并包含 `provider` 和 `snapshot` 列。被截断的单元格会以 `…` 结尾。复制完整的
 `quoteId`、实例 ID 或嵌套费率信息时，请使用默认 JSON 或 `--format pretty`。
 
 常用选型参数：
@@ -142,12 +146,12 @@ npx xapi-to sandbox quote \
 | 参数 | 含义 |
 | --- | --- |
 | `--provider auto\|daytona\|cf-edge\|e2b\|runpod\|modal\|vc-sandbox` | 自动选型或固定供应商 |
-| `--capabilities exec,files,ports` | 所需标准能力 |
+| `--capabilities exec,files,ports` | 所需标准能力（如 `ports.public`、`snapshot`、`gpu`、`suspension`、`tool:<name>`、`network.unrestricted`） |
 | `--cpu / --memory / --volume` | 最低 CPU、内存 GiB、卷 GiB |
 | `--gpu-count / --gpu-model` | GPU 数量与型号 |
 | `--regions a,b` | 允许区域 |
 | `--requirements '<json>'` | 完整 requirements 对象 |
-| `--max-hourly-usd` | 创建前硬性小时价格上限 |
+| `--max-hourly-usd` | 创建前硬性小时价格上限（`sandbox run` 对 CPU 默认 `0.20`，请求 GPU 时默认不设上限） |
 
 每个子命令都有独立帮助，例如 `xapi-to sandbox create --help` 和
 `xapi-to sandbox run --help`。CLI 会在发起请求前拒绝未知参数，避免参数拼写错误被静默忽略。
@@ -261,9 +265,20 @@ npx xapi-to sandbox resume <id>
 文件系统、内存和进程是否保留由 Offering 分别声明。不要因为供应商支持“暂停”就假设
 所有运行时状态都还在。挂起可能降低计算费，但仍需以实时账单为准。
 
+## 快照
+
+对于声明 `capabilities.snapshot=true` 的规格（可在 `sandbox offerings --format table` 中查看，或通过 `--capabilities exec,snapshot` 筛选），可直接通过 CLI 创建快照：
+
+```bash
+npx xapi-to sandbox snapshot <id>
+npx xapi-to sandbox snapshot <id> --idempotency-key "snap-${JOB_ID}" --format table
+```
+
+该命令调用 `POST /v1/sandboxes/{id}/snapshot`，返回已完成的操作记录以及供应商快照标识（如 `result.snapshotId` 与 `result.name`）。销毁实例时，支持自动清理归属快照的供应商会随机器一并回收。
+
 ## GPU 与供应商扩展
 
-当前 RunPod RTX 4090 支持标准 `exec`、`files` 与 `ports`（预装 CUDA 12.4/`nvcc`，前台 `exec` 上限 25 秒，长任务请加 `--background`），同时可通过扩展查询 SSH 连接信息：
+当前 RunPod RTX 4090 支持标准 `exec`、`files` 与 `ports`（预装 CUDA 12.4/`nvcc`，前台 `exec` 上限 25 秒，长任务请加 `--background`），同时可通过扩展查询 SSH 连接信息。在 `sandbox run` 中传入 `--gpu-count`、`--gpu-model`、`--capabilities gpu` 或 `--provider runpod` 时，CLI 会自动跳过 `$0.20/h` 的 CPU 默认上限，同时仍支持显式传入 `--max-hourly-usd` 控制最高时价：
 
 ```bash
 npx xapi-to sandbox quote \

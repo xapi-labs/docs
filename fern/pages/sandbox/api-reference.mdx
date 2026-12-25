@@ -1,6 +1,6 @@
 ---
 title: 全部 REST API 与测试
-subtitle: 19 个 Sandbox 接口集中在一个页面，默认使用 Production，也可切换 Test Gateway。
+subtitle: 23 个 Sandbox 接口集中在一个页面，默认使用 Production，也可切换 Test Gateway。
 ---
 
 <Warning>
@@ -13,10 +13,10 @@ subtitle: 19 个 Sandbox 接口集中在一个页面，默认使用 Production�
     4 个接口：规格列表、规格详情、环境与报价。
   </Card>
   <Card title="实例生命周期" icon="fa-solid fa-arrows-rotate" href="#实例生命周期">
-    6 个接口：列表、创建、详情、暂停、恢复与终止。
+    7 个接口：列表、创建、详情、暂停、恢复、快照与终止。
   </Card>
   <Card title="执行与制品" icon="fa-solid fa-terminal" href="#执行与制品">
-    7 个接口：Shell、文件、目录、端口与扩展。
+    10 个接口：Shell、后台命令、文件、目录、端口与扩展。
   </Card>
   <Card title="审计与历史" icon="fa-solid fa-clock-rotate-left" href="#审计与历史">
     2 个接口：实例历史与四类审计流。
@@ -215,6 +215,19 @@ npx xapi-to sandbox run \
   </Tab>
 </Tabs>
 
+### 创建快照
+
+仅在 offering 声明 `capabilities.snapshot=true` 时使用。销毁实例时，支持自动清理归属快照的供应商会随机器一并回收。
+
+<Tabs>
+  <Tab title="Production" language="production">
+    <RunnableEndpoint endpoint="POST /v1/sandboxes/{id}/snapshot" defaultEnvironment="Production" collapsed />
+  </Tab>
+  <Tab title="Test" language="test">
+    <RunnableEndpoint endpoint="POST /v1/sandboxes/{id}/snapshot" defaultEnvironment="Test" collapsed />
+  </Tab>
+</Tabs>
+
 ### 终止实例
 
 放入 `finally`，提交后继续等待 `TERMINATED` 或供应商终态 `FAILED`。
@@ -249,6 +262,45 @@ HTTP 成功并不等于命令成功；还必须检查 `exitCode=0`。
   </Tab>
   <Tab title="Test" language="test">
     <RunnableEndpoint endpoint="POST /v1/sandboxes/{id}/commands" defaultEnvironment="Test" collapsed />
+  </Tab>
+</Tabs>
+
+### 列出后台命令
+
+按启动时间倒序列出此 Sandbox 的所有后台命令，包含状态（`RUNNING`、`EXITED`、`KILLED` 或 `LOST`）、退出码与启动时间。
+
+<Tabs>
+  <Tab title="Production" language="production">
+    <RunnableEndpoint endpoint="GET /v1/sandboxes/{id}/commands" defaultEnvironment="Production" collapsed />
+  </Tab>
+  <Tab title="Test" language="test">
+    <RunnableEndpoint endpoint="GET /v1/sandboxes/{id}/commands" defaultEnvironment="Test" collapsed />
+  </Tab>
+</Tabs>
+
+### 查看后台命令
+
+返回后台命令的状态、退出码，以及 `stdout` 与 `stderr` 各自最后 64 KiB。轮询至 `status` 不再为 `RUNNING` 即结束。
+
+<Tabs>
+  <Tab title="Production" language="production">
+    <RunnableEndpoint endpoint="GET /v1/sandboxes/{id}/commands/{commandId}" defaultEnvironment="Production" collapsed />
+  </Tab>
+  <Tab title="Test" language="test">
+    <RunnableEndpoint endpoint="GET /v1/sandboxes/{id}/commands/{commandId}" defaultEnvironment="Test" collapsed />
+  </Tab>
+</Tabs>
+
+### 停止后台命令
+
+停止后台命令及其子进程，并返回最终状态与输出；已经结束的命令保持原状态不变。
+
+<Tabs>
+  <Tab title="Production" language="production">
+    <RunnableEndpoint endpoint="POST /v1/sandboxes/{id}/commands/{commandId}/kill" defaultEnvironment="Production" collapsed />
+  </Tab>
+  <Tab title="Test" language="test">
+    <RunnableEndpoint endpoint="POST /v1/sandboxes/{id}/commands/{commandId}/kill" defaultEnvironment="Test" collapsed />
   </Tab>
 </Tabs>
 

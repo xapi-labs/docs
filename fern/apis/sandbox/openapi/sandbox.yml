@@ -762,19 +762,28 @@ paths:
       summary: 创建快照
       description: 为支持快照能力的运行中或已暂停实例创建快照；销毁实例时支持自动清理归属快照的供应商会随机器一并回收。
       tags: [Lifecycle]
+      x-fern-examples:
+        - name: 创建快照
+          path-parameters: { id: 33333333-3333-4333-8333-333333333333 }
+          request: { idempotencyKey: docs-snapshot-example }
+          response:
+            body:
+              id: 22222222-2222-4222-8222-222222222225
+              idempotencyKey: docs-snapshot-example
+              type: EXTENSION
+              status: SUCCEEDED
       parameters:
         - $ref: '#/components/parameters/SandboxId'
       requestBody:
-        required: false
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/ActionRequest' }
+        $ref: '#/components/requestBodies/StateAction'
       responses:
         '201':
           description: 快照操作结果
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Operation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /v1/sandbox-history:
     get:
       operationId: listSandboxHistory

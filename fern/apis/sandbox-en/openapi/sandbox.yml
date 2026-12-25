@@ -762,19 +762,28 @@ paths:
       summary: Create a snapshot
       description: Creates a snapshot for a running or suspended instance whose offering declares snapshot support; providers with automatic cleanup remove owned snapshots on terminate.
       tags: [Lifecycle]
+      x-fern-examples:
+        - name: Create a snapshot
+          path-parameters: { id: 33333333-3333-4333-8333-333333333333 }
+          request: { idempotencyKey: docs-snapshot-example }
+          response:
+            body:
+              id: 22222222-2222-4222-8222-222222222225
+              idempotencyKey: docs-snapshot-example
+              type: EXTENSION
+              status: SUCCEEDED
       parameters:
         - $ref: '#/components/parameters/SandboxId'
       requestBody:
-        required: false
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/ActionRequest' }
+        $ref: '#/components/requestBodies/StateAction'
       responses:
         '201':
           description: Snapshot operation result
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Operation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /v1/sandbox-history:
     get:
       operationId: listSandboxHistory

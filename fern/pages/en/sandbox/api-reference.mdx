@@ -1,6 +1,6 @@
 ---
 title: All REST APIs and testing
-subtitle: All 19 Sandbox endpoints on one page. Production is the default, and you can switch to the Test Gateway.
+subtitle: All 23 Sandbox endpoints on one page. Production is the default, and you can switch to the Test Gateway.
 ---
 
 <Warning>
@@ -13,10 +13,10 @@ subtitle: All 19 Sandbox endpoints on one page. Production is the default, and y
     4 endpoints: offerings, offering details, environments and quotes.
   </Card>
   <Card title="Instance lifecycle" icon="fa-solid fa-arrows-rotate" href="#instance-lifecycle">
-    6 endpoints: list, create, details, suspend, resume and terminate.
+    7 endpoints: list, create, details, suspend, resume, snapshot and terminate.
   </Card>
   <Card title="Execution and artifacts" icon="fa-solid fa-terminal" href="#execution-and-artifacts">
-    7 endpoints: shell, files, directories, ports and extensions.
+    10 endpoints: shell, background commands, files, directories, ports and extensions.
   </Card>
   <Card title="Audit and history" icon="fa-solid fa-clock-rotate-left" href="#audit-and-history">
     2 endpoints: instance history and the four audit streams.
@@ -215,6 +215,19 @@ After resuming, keep querying the details until the instance is back in `RUNNING
   </Tab>
 </Tabs>
 
+### Create a snapshot
+
+Use only when the offering declares `capabilities.snapshot=true`. Providers with automatic cleanup remove owned snapshots when the instance terminates.
+
+<Tabs>
+  <Tab title="Production" language="production">
+    <RunnableEndpoint endpoint="POST /v1/sandboxes/{id}/snapshot" defaultEnvironment="Production" collapsed />
+  </Tab>
+  <Tab title="Test" language="test">
+    <RunnableEndpoint endpoint="POST /v1/sandboxes/{id}/snapshot" defaultEnvironment="Test" collapsed />
+  </Tab>
+</Tabs>
+
 ### Terminate an instance
 
 Put it in `finally`; after submitting, keep waiting for `TERMINATED` or the provider's terminal `FAILED` state.
@@ -249,6 +262,45 @@ A `commandId` only means the command started; poll the app's health URL to confi
   </Tab>
   <Tab title="Test" language="test">
     <RunnableEndpoint endpoint="POST /v1/sandboxes/{id}/commands" defaultEnvironment="Test" collapsed />
+  </Tab>
+</Tabs>
+
+### List background commands
+
+Returns every background command started on this Sandbox, newest first, with status (`RUNNING`, `EXITED`, `KILLED`, or `LOST`), exit code and start time.
+
+<Tabs>
+  <Tab title="Production" language="production">
+    <RunnableEndpoint endpoint="GET /v1/sandboxes/{id}/commands" defaultEnvironment="Production" collapsed />
+  </Tab>
+  <Tab title="Test" language="test">
+    <RunnableEndpoint endpoint="GET /v1/sandboxes/{id}/commands" defaultEnvironment="Test" collapsed />
+  </Tab>
+</Tabs>
+
+### Get a background command
+
+Returns the status, exit code and last 64 KiB each of `stdout` and `stderr`. Poll until `status` is no longer `RUNNING`.
+
+<Tabs>
+  <Tab title="Production" language="production">
+    <RunnableEndpoint endpoint="GET /v1/sandboxes/{id}/commands/{commandId}" defaultEnvironment="Production" collapsed />
+  </Tab>
+  <Tab title="Test" language="test">
+    <RunnableEndpoint endpoint="GET /v1/sandboxes/{id}/commands/{commandId}" defaultEnvironment="Test" collapsed />
+  </Tab>
+</Tabs>
+
+### Stop a background command
+
+Stops the background command and its child processes, then returns its final status and output. Already-ended commands are left unchanged.
+
+<Tabs>
+  <Tab title="Production" language="production">
+    <RunnableEndpoint endpoint="POST /v1/sandboxes/{id}/commands/{commandId}/kill" defaultEnvironment="Production" collapsed />
+  </Tab>
+  <Tab title="Test" language="test">
+    <RunnableEndpoint endpoint="POST /v1/sandboxes/{id}/commands/{commandId}/kill" defaultEnvironment="Test" collapsed />
   </Tab>
 </Tabs>
 
